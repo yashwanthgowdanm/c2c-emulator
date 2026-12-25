@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Beacon Finder: spot malware that calls home on a timer</title>
+<meta name="description" content="Finds connections that repeat like a timer in a network log, using only connection times. Works on CSV files and Zeek logs, in your browser.">
+<meta property="og:title" content="Beacon Finder"><meta property="og:description" content="Spot malware that calls home on a timer, using only connection times.">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header><div class="wrap"><h1>Beacon Finder</h1><p>Malware often calls home on a timer. People don't browse that way. This finds the connections that repeat like clockwork, using nothing but their timing.</p></div></header>
+<main class="wrap">
+  <section aria-labelledby="hN"><h2 id="hN">Network log</h2><div class="bar"><label>Source<select id="src"><option value="slight">Example with a beacon, slightly varied</option><option value="exact">Example with a beacon, exact timing</option><option value="loose">Example with a beacon, loosely varied</option><option value="none">Example with no malware</option><option value="own" hidden>Your file</option></select></label><label>Or open a CSV or Zeek conn.log<input type="file" id="file" accept=".csv,.tsv,.txt,.log"></label><button id="next">New example</button><button id="example">Download example CSV</button></div><p id="state" role="status"></p><div class="facts" id="facts" aria-live="polite"></div></section>
+  <div class="two"><section aria-labelledby="hP"><h2 id="hP">Connection pairs</h2><p>Most machine-like first. Choose one to see its timing.</p><div class="scroll"><table><thead><tr><th>From and to</th><th class="n">Score</th><th>Verdict</th><th class="n">Count</th><th class="n">Typical gap</th></tr></thead><tbody id="pairs"></tbody></table></div><div><button id="save">Save results</button></div></section>
+  <div class="stack"><section id="detail" aria-live="polite"></section>
+  <section><h2>Known services</h2><p>Time sync and update checks are regular too. List the ones you expect.</p><div id="known"></div><form class="bar" id="addK"><label>Destination<input id="kIn" class="mono" required placeholder="time.example"></label><button>Add</button></form></section>
+  <section><h2>Cut-off</h2><label><span>Check pairs scoring <b id="cV" style="color:var(--ink)"></b> or more</span><input type="range" id="cut" min="0.4" max="0.95" step="0.01" value="0.7"></label></section></div></div>
+</main>
+<footer class="wrap"><p>A high score means regular, not malicious. Look up the destination before acting. Slow beacons with only a few connections, or ones with very irregular timing, can be missed.</p><p>Everything runs in your browser, and files you open stay on this device. The example network is made up.</p><p>Built by Yashwanth Gowda. <a href="https://github.com/yashwanthgowdanm/c2c-emulator">Source code</a></p></footer>
+<script src="js/engine.js"></script><script src="js/csv.js"></script><script src="js/ui.js"></script><script src="js/app.js"></script>
+</body>
+</html>

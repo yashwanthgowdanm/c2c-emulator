@@ -1,28 +1,48 @@
-# 🛡️ C2 Traffic Emulator & Anomaly Detection Framework
+# Beacon Finder
 
-![Python](https://img.shields.io/badge/Python-3.10%2B-blue)
-![Status](https://img.shields.io/badge/Status-Educational-orange)
-![License](https://img.shields.io/badge/License-MIT-green)
+Malware often calls home on a timer. People don't browse that way. This finds the connections in a network log that repeat like clockwork, using nothing but their timing.
 
-## 📖 Overview
-This project is a cybersecurity simulation framework designed to generate, capture, and analyze network traffic patterns. It simulates a **Red Team vs. Blue Team** scenario:
+**Live demo:** https://yashwanthgowdanm.github.io/c2c-emulator/
 
-1.  **Red Team (Malware):** A C2 implant that "phones home" using randomized jitter (obfuscation) to evade detection.
-2.  **Blue Team (Defense):** An automated analysis engine that uses **Machine Learning (Isolation Forest)** and **Statistical Variance** to distinguish mechanical beaconing from human noise.
+## How it works
 
-The goal is to prove that even obfuscated malware retains a "statistical heartbeat" that differs from the chaotic variance of legitimate human web browsing.
+Connections are grouped by source and destination, and each pair gets a score from 0 to 1:
 
-## ✨ Key Features
-* **Closed-Loop Simulation:** Runs the C2 Server, Malicious Implant, Benign User, and Packet Sniffer simultaneously in a multi-threaded environment.
-* **Smart Jitter:** Malware uses randomized sleep intervals ($\pm$ 0.5s) to mimic human behavior.
-* **Chaos Generator:** "Benign User" bot generates unpredictable, bursty HTTP traffic to create realistic noise.
-* **ML Detection:** Uses `sklearn.ensemble.IsolationForest` to cluster traffic based on Inter-Arrival Time (IAT).
-* **Variance Metrics:** Automatically calculates traffic variance to mathematically prove the presence of C2 channels.
+| Sign of a timer | Weight | What it measures |
+|---|---|---|
+| Steady gaps | 50% | How close each gap is to the typical gap |
+| Never stops | 30% | Whether connections continue through the whole capture |
+| Even spread | 20% | Whether gaps run short as often as long |
 
-## 🛠️ Installation
+Pairs scoring 0.7 or more are worth checking, unless you mark the destination as a known service, such as time sync.
 
-### Prerequisites
-Ensure you have Python 3.x installed. The project relies on the following libraries:
+## Results on made-up networks
+
+| 100 networks each | Beacon found | False alarms |
+|---|---|---|
+| No malware | none present | 0 |
+| Exact timing | 100 | 0 |
+| Gaps varied by up to 20% | 100 | 0 |
+| Gaps varied by up to 50% | 100 | 0 |
+
+Real networks are messier than this. Slow beacons with few connections, or very irregular ones, can be missed.
+
+## Use it on a log
+
+**In the browser:** open a CSV with `time, src, dst`, or a Zeek `conn.log`. It stays on your device.
+
+**On the command line:** Python 3.9 or later, nothing to install.
 
 ```bash
-pip install scapy flask pandas matplotlib scikit-learn
+python beacon_finder.py examples/connections.csv --known time.example --known updates.example
+```
+
+Tests run on every push, including one that checks the Python tool and the website agree.
+
+## What changed from the first version
+
+The first version is kept in `original/` with its paper. It mixed all traffic into one stream, split the gaps into two groups with an Isolation Forest, and called the steadier group malware. One group is always steadier, so it reported malware even with none present: in 100 of 100 simulated clean captures. Scoring each pair separately fixes that.
+
+`js/engine.js` still includes an Isolation Forest for comparison. It ranked these beacons just as well, but it gives no clear cut-off for a clean network.
+
+This version creates no network traffic. After changing files, bump `VERSION` in `sw.js`.

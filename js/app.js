@@ -1,0 +1,33 @@
+(function () {
+  "use strict";
+  const B = window.BF, $ = U.$, esc = U.esc, num = v => v.toLocaleString("en"), gap = s => s < 90 ? s.toFixed(s < 10 ? 1 : 0) + " s" : s < 5400 ? (s / 60).toFixed(1) + " min" : (s / 3600).toFixed(1) + " h", clock = t => new Date(t * 1000).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit", second: "2-digit" });
+  const TAG = { check: ["bad", "Check this"], known: ["good", "Known service"], human: ["mid", "Looks human"] };
+  let seed = 1, rows = [], own = null, skipped = 0, known = B.KNOWN.slice(), res = null, sel = null;
+  const start = () => { const d = new Date(); d.setHours(9, 0, 0, 0); return d.getTime() / 1000; }, id = p => p.src + "\n" + p.dst;
+  function loadLog() { const v = $("#src").value; rows = v === "own" ? own : B.sample(seed, start(), v === "none" ? { beacon: false } : { timing: v }); $("#next").hidden = v === "own"; sel = null; draw(); }
+  function draw() {
+    const cutoff = +$("#cut").value; $("#cV").textContent = cutoff.toFixed(2); res = B.analyse(rows, { known, cutoff }); const ck = res.pairs.filter(p => p.verdict === "check"), isOwn = $("#src").value === "own", real = res.pairs.find(p => p.truth === "beacon");
+    $("#facts").innerHTML = `<div><span>Connections read</span><b>${num(rows.length)}</b></div><div><span>Pairs judged</span><b>${num(res.pairs.length)}</b><span>${num(res.skipped)} had under 12 connections</span></div><div><span>To check</span><b>${ck.length}</b></div>` + (isOwn ? "" : `<div><span>Hidden beacon</span><b>${!real ? "None" : real.verdict === "check" ? "Found" : "Missed"}</b><span>${ck.filter(p => p.truth !== "beacon").length} false alarms</span></div>`);
+    $("#state").textContent = isOwn ? (skipped ? `${num(skipped)} rows were skipped because the time, source or destination was missing.` : "") : "Made-up network: 24 computers over 8 hours, with bursts of browsing, time sync and update checks.";
+    const show = res.pairs.slice(0, 200); if (!show.some(p => id(p) === sel)) sel = show[0] ? id(show[0]) : null;
+    $("#pairs").innerHTML = show.map((p, i) => `<tr data-i="${i}" aria-selected="${id(p) === sel}"><td class="mono"><button style="min-height:0;padding:2px 8px;font:inherit;text-align:left;overflow-wrap:anywhere">${esc(p.src)} → ${esc(p.dst)}</button></td><td class="n">${p.score.toFixed(2)}</td><td><span class="tag ${TAG[p.verdict][0]}">${TAG[p.verdict][1]}</span></td><td class="n">${num(p.times.length)}</td><td class="n">${gap(p.typical)}</td></tr>`).join("") || `<tr><td colspan="5">No pair has 12 or more connections.</td></tr>`;
+    $("#known").innerHTML = known.map((k, i) => `<p><span class="mono">${esc(k)}</span> <button data-rm="${i}" style="min-height:0;padding:3px 9px" aria-label="Remove ${esc(k)}">Remove</button></p>`).join("") || `<p class="mute">None yet.</p>`;
+    detail();
+  }
+  function detail() {
+    const p = res.pairs.find(x => id(x) === sel); if (!p) { $("#detail").innerHTML = "<h2>Timing</h2><p>Nothing to show.</p>"; return; }
+    const W = 420, H = 210, L = 46, Bm = 26, s = p.gaps.slice().sort((a, b) => a - b), top = Math.max(s[Math.floor((s.length - 1) * 0.95)] * 1.15, p.typical * 1.8), x = t => L + (t - res.from) / (res.to - res.from || 1) * (W - L - 6), y = g => H - Bm - Math.min(g, top) / top * (H - Bm - 10), over = p.gaps.filter(g => g > top).length, st = Math.ceil(p.gaps.length / 600);
+    const why = p.verdict === "human" ? "The gaps between connections vary the way people's do." : `It connects about every ${gap(p.typical)}, all through the capture.`;
+    $("#detail").innerHTML = `<h2>Timing</h2><p class="mono" style="overflow-wrap:anywhere">${esc(p.src)} → ${esc(p.dst)}</p><p>${why}</p><svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gap before each connection over time. Typical gap ${gap(p.typical)}."><line x1="${L}" x2="${W}" y1="${H - Bm}" y2="${H - Bm}" stroke="var(--line)"/><line x1="${L}" x2="${W}" y1="${y(p.typical)}" y2="${y(p.typical)}" stroke="var(--ink)" stroke-dasharray="5 4"/>${p.gaps.map((g, i) => i % st ? "" : `<circle cx="${x(p.times[i + 1]).toFixed(1)}" cy="${y(g).toFixed(1)}" r="4" fill="var(--one)" stroke="var(--bg)" data-tip="${clock(p.times[i + 1])}, ${gap(g)} after the one before"/>`).join("")}<text x="0" y="${y(p.typical) + 4}">${gap(p.typical)}</text><text x="0" y="14">${gap(top)}</text><text x="${L}" y="${H - 6}">${clock(res.from)}</text><text x="${W}" y="${H - 6}" text-anchor="end">${clock(res.to)}</text></svg><p class="mute">Each dot is one connection. Its height is the time since the one before.${over ? ` ${num(over)} longer gaps sit at the top edge.` : ""}</p>
+      <div>${[["Steady gaps", p.steady], ["Even spread", p.balanced], ["Never stops", p.constant]].map(([l, v]) => `<div class="hbar"><span>${l}</span><span><i style="width:${(v * 100).toFixed(0)}%"></i></span><b>${v.toFixed(2)}</b></div>`).join("")}</div>${p.verdict === "check" ? `<div><button data-known="${esc(p.dst)}">Mark ${esc(p.dst)} as known</button></div>` : ""}`;
+  }
+  $("#pairs").onclick = e => { const t = e.target.closest("[data-i]"); if (!t) return; sel = id(res.pairs[+t.dataset.i]); document.querySelectorAll("#pairs tr").forEach(r => r.setAttribute("aria-selected", r === t)); detail(); if (innerWidth <= 800) $("#detail").scrollIntoView(); };
+  $("#detail").onclick = e => { const k = e.target.dataset.known; if (k) { known.push(k); draw(); } };
+  $("#known").onclick = e => { if (e.target.dataset.rm != null) { known.splice(+e.target.dataset.rm, 1); draw(); } };
+  $("#addK").onsubmit = e => { e.preventDefault(); const v = $("#kIn").value.trim(); if (v && !known.includes(v)) known.push(v); $("#kIn").value = ""; draw(); };
+  $("#src").onchange = loadLog; $("#cut").oninput = draw; $("#next").onclick = () => { seed++; loadLog(); };
+  $("#file").onchange = async e => { const f = e.target.files[0]; if (!f) return; const r = B.fromRows(window.CSV.parse(await f.text()), window.CSV); if (!r.rows.length) { $("#state").textContent = "No usable rows. The file needs a time, a source (src) and a destination (dst)."; return; } own = r.rows; skipped = r.skipped; const o = $('#src [value="own"]'); o.hidden = false; o.textContent = f.name.slice(0, 40); $("#src").value = "own"; loadLog(); };
+  $("#example").onclick = () => U.download("connections.csv", window.CSV.write(["time", "src", "dst"], B.sample(seed, start()).map(r => [new Date(r.t * 1000).toISOString(), r.src, r.dst])), "text/csv");
+  $("#save").onclick = () => U.download("beacon-finder.csv", window.CSV.write(["src", "dst", "score", "verdict", "connections", "typical_gap_seconds"], res.pairs.map(p => [p.src, p.dst, p.score.toFixed(3), TAG[p.verdict][1], p.times.length, p.typical.toFixed(1)])), "text/csv");
+  loadLog();
+})();
